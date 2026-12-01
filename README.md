@@ -2,8 +2,8 @@
 
 [![Python](https://img.shields.io/badge/Python-3.9%2B-blue.svg?logo=python&logoColor=white)](https://www.python.org/)
 [![Scikit-Learn](https://img.shields.io/badge/Scikit--Learn-1.0%2B-orange.svg?logo=scikit-learn&logoColor=white)](https://scikit-learn.org/)
+[![XGBoost](https://img.shields.io/badge/XGBoost-2.0%2B-red.svg?logo=xgboost&logoColor=white)](https://xgboost.readthedocs.io/)
 [![Pandas](https://img.shields.io/badge/Pandas-2.0%2B-150458.svg?logo=pandas&logoColor=white)](https://pandas.pydata.org/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
 An end-to-end Machine Learning pipeline designed to predict customer churn in the banking industry. By identifying high-risk customers likely to leave the bank, institutions can proactively deploy targeted retention strategies, reduce customer acquisition overhead, and enhance customer lifetime value (CLV).
 
@@ -15,7 +15,7 @@ An end-to-end Machine Learning pipeline designed to predict customer churn in th
 - [Project Architecture](#-project-architecture)
 - [Dataset Overview](#-dataset-overview)
 - [Machine Learning Workflow](#-machine-learning-workflow)
-- [Model Performance & Evaluation](#-model-performance--evaluation)
+- [Model Performance & Comparison](#-model-performance--comparison)
 - [Installation & Setup](#-installation--setup)
 - [Usage](#-usage)
 - [Future Roadmap](#-future-roadmap)
@@ -30,16 +30,16 @@ Customer churn occurs when a customer terminates their relationship with a servi
 - **A 5% increase in customer retention** can increase profits by 25% to 95%.
 - Early identification of dissatisfaction triggers (e.g., tenure stagnation, low product count, inactive account status) enables relationship managers to intervene before the customer switches banks.
 
-This project delivers a clean, modular classification pipeline to score customer exit probabilities based on demographic and banking history attributes.
+This project delivers a clean, modular classification pipeline that benchmarks a linear baseline (**Logistic Regression**) against a gradient-boosted decision tree model (**XGBoost**) to score customer exit probabilities.
 
 ---
 
 ## ✨ Key Features
 
 - **Modular Codebase**: Clean separation of concerns across data loading, preprocessing, model training, and visualization.
-- **Automated Data Preprocessing**: Handles categorical encoding (`Geography`, `Gender`) via `LabelEncoder` and standardizes numerical features using `StandardScaler`.
-- **Baseline Classifier**: Employs Logistic Regression for clear interpretability and benchmark baseline performance.
-- **Evaluation Suite**: Generates accuracy metrics, comprehensive classification reports (Precision, Recall, F1-Score), and annotated confusion matrix heatmaps.
+- **Leakage-Free Preprocessing**: Applies one-hot encoding (`pd.get_dummies(..., drop_first=True)`) on categorical attributes (`Geography`, `Gender`) and fits `StandardScaler` inside a scikit-learn `Pipeline` solely on training splits for Logistic Regression.
+- **Multi-Model Benchmarking**: Trains and compares **Logistic Regression** (baseline) and **XGBoost (`XGBClassifier`)** on the same stratified 80/20 split (`random_state=42`).
+- **Evaluation & Visual Diagnostics**: Computes Accuracy, ROC-AUC, full Classification Reports, Confusion Matrix heatmaps, and XGBoost Feature Importance charts.
 
 ---
 
@@ -54,12 +54,12 @@ Customer-Churn-Predictor/
 ├── src/
 │   ├── __init__.py             # Module initialization
 │   ├── data_loader.py          # Data ingestion utilities
-│   ├── preprocessing.py        # Feature transformation, encoding & scaling
-│   ├── model.py                # Model training, split & evaluation logic
-│   └── visualize.py            # Confusion matrix & metric plots
+│   ├── preprocessing.py        # Feature selection & one-hot encoding
+│   ├── model.py                # Logistic Regression & XGBoost training/evaluation
+│   └── visualize.py            # Confusion matrix & XGBoost feature importance plots
 │
 ├── .gitignore                  # Git untracked files & cache exclusions
-├── main.py                     # Project execution entrypoint
+├── main.py                     # Project execution entrypoint (supports --no-plot)
 ├── req.txt                     # Dependency specifications
 ├── requirements.txt            # Dependency specifications (standardized)
 └── README.md                   # Detailed project documentation
@@ -77,15 +77,15 @@ The dataset (`data/Churn_Modelling.csv`) contains **10,000 records** and **14 at
 | `CustomerId` | Integer | Unique customer identifier | Dropped (Identifier) |
 | `Surname` | String | Customer last name | Dropped (Identifier) |
 | `CreditScore` | Integer | Customer credit score | Feature |
-| `Geography` | String | Country of residence (`France`, `Spain`, `Germany`) | Categorical Feature |
-| `Gender` | String | Customer gender (`Male`, `Female`) | Categorical Feature |
+| `Geography` | String | Country of residence (`France`, `Spain`, `Germany`) | One-Hot Encoded Feature |
+| `Gender` | String | Customer gender (`Male`, `Female`) | One-Hot Encoded Feature |
 | `Age` | Integer | Age in years | Feature |
 | `Tenure` | Integer | Number of years the customer has been with the bank | Feature |
 | `Balance` | Float | Account balance | Feature |
-| `NumOfProducts`| Integer | Number of bank products the customer uses | Feature |
+| `NumOfProducts` | Integer | Number of bank products the customer uses | Feature |
 | `HasCrCard` | Binary | Customer possesses a credit card (1 = Yes, 0 = No) | Feature |
-| `IsActiveMember`| Binary | Customer activity status (1 = Active, 0 = Inactive) | Feature |
-| `EstimatedSalary`| Float | Estimated annual salary | Feature |
+| `IsActiveMember` | Binary | Customer activity status (1 = Active, 0 = Inactive) | Feature |
+| `EstimatedSalary` | Float | Estimated annual salary | Feature |
 | `Exited` | Binary | Whether the customer churned (1 = Exited, 0 = Retained) | **Target Variable** |
 
 ---
@@ -95,63 +95,61 @@ The dataset (`data/Churn_Modelling.csv`) contains **10,000 records** and **14 at
 ```mermaid
 flowchart LR
     A["Raw Dataset<br>(Churn_Modelling.csv)"] --> B["Data Loader<br>(load_data)"]
-    B --> C["Preprocessing & Feature Engineering<br>(Drop IDs, LabelEncode, StandardScaler)"]
-    C --> D["Train/Test Split<br>(80% Train / 20% Test)"]
-    D --> E["Model Training<br>(Logistic Regression)"]
-    E --> F["Evaluation & Metrics<br>(Accuracy, Precision, Recall, F1)"]
-    F --> G["Visualization<br>(Confusion Matrix Heatmap)"]
+    B --> C["Preprocessing<br>(Drop IDs & One-Hot Encode)"]
+    C --> D["Stratified Train/Test Split<br>(80% Train / 20% Test)"]
+    D --> E1["Pipeline:<br>StandardScaler + Logistic Regression"]
+    D --> E2["XGBoost Classifier<br>(n_estimators=200, max_depth=4)"]
+    E1 --> F["Model Comparison<br>(Accuracy, ROC-AUC, F1)"]
+    E2 --> F
+    F --> G["Visualizations<br>(Confusion Matrix & Feature Importance)"]
 ```
 
 1. **Ingestion (`src/data_loader.py`)**: Loads tabular CSV data into pandas DataFrames.
 2. **Preprocessing (`src/preprocessing.py`)**:
-   - Strips uninformative metadata: `RowNumber`, `CustomerId`, `Surname`.
-   - Encodes categorical columns (`Geography`, `Gender`) into numerical format.
-   - Normalizes feature scales via `StandardScaler` to prevent high-magnitude features (e.g., `Balance`, `EstimatedSalary`) from dominating gradient descent.
+   - Drops non-predictive identifier columns: `RowNumber`, `CustomerId`, `Surname`.
+   - One-hot encodes nominal categorical features (`Geography`, `Gender`) with `drop_first=True`.
 3. **Modeling (`src/model.py`)**:
-   - Splits data using an 80/20 train/test partition (`random_state=42`).
-   - Fits a `LogisticRegression` classifier.
+   - Uses a stratified 80/20 train/test split (`stratify=y, random_state=42`) to preserve the ~20.4% churn class ratio.
+   - Trains **Logistic Regression** inside a `Pipeline` with `StandardScaler`.
+   - Trains **XGBoost (`XGBClassifier`)** with `n_estimators=200`, `max_depth=4`, `learning_rate=0.05`, `subsample=0.8`, `colsample_bytree=0.8`.
+   - Automatically selects the top-performing model by **ROC-AUC**.
 4. **Evaluation & Visualization (`src/visualize.py`)**:
-   - Computes accuracy, confusion matrix, and full classification report.
-   - Plots an annotated Seaborn heatmap displaying True Negatives, False Positives, False Negatives, and True Positives.
+   - Prints Accuracy, ROC-AUC, Confusion Matrix, and Classification Report for both models.
+   - Plots the best model's Confusion Matrix heatmap and XGBoost's Top-10 Feature Importances.
 
 ---
 
-## 📊 Model Performance & Evaluation
+## 📊 Model Performance & Comparison
 
-Evaluating the baseline Logistic Regression model on the 2,000-sample test set yields:
+Evaluating both models on the stratified 2,000-sample test set (`1,593` Retained, `407` Churned):
 
-### Summary Metrics
-| Metric | Value |
-| :--- | :--- |
-| **Overall Accuracy** | **81.55%** |
-| **Precision (Retained - 0)** | 0.83 |
-| **Recall (Retained - 0)** | 0.97 |
-| **F1-Score (Retained - 0)** | 0.89 |
-| **Precision (Churned - 1)** | 0.60 |
-| **Recall (Churned - 1)** | 0.18 |
-| **F1-Score (Churned - 1)** | 0.28 |
+### Side-by-Side Comparison
 
-### Detailed Classification Report
+| Model | Accuracy | ROC-AUC | Churn Precision (1) | Churn Recall (1) | Churn F1-Score (1) |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| **Logistic Regression** (Baseline) | 80.80% | 0.7748 | 0.59 | 0.19 | 0.28 |
+| **XGBoost (`XGBClassifier`)** | **86.75%** | **0.8711** | **0.78** | **0.49** | **0.60** |
+
+> **Key Takeaway**: Switching from linear Logistic Regression to gradient-boosted trees (**XGBoost**) increased **ROC-AUC from 0.7748 to 0.8711** (+0.0963), lifted overall accuracy to **86.75%**, and more than doubled minority-class **F1-score from 0.28 to 0.60**.
+
+### XGBoost Classification Report
 ```plaintext
               precision    recall  f1-score   support
 
-           0       0.83      0.97      0.89      1607
-           1       0.60      0.18      0.28       393
+           0       0.88      0.96      0.92      1593
+           1       0.78      0.49      0.60       407
 
-    accuracy                           0.82      2000
-   macro avg       0.71      0.58      0.59      2000
-weighted avg       0.78      0.82      0.77      2000
+    accuracy                           0.87      2000
+   macro avg       0.83      0.73      0.76      2000
+weighted avg       0.86      0.87      0.86      2000
 ```
 
-### Confusion Matrix
+### XGBoost Confusion Matrix
 ```plaintext
                 Predicted Retained (0)   Predicted Churned (1)
-Actual Retained (0)       1559                      48
-Actual Churned (1)         321                      72
+Actual Retained (0)       1537                      56
+Actual Churned (1)         209                     198
 ```
-
-> **Analysis & Note on Imbalance**:  
-> In banking churn datasets, the churned class is typically the minority (~20%). While the baseline model achieves ~81.5% accuracy, recall on the churned class can be significantly improved using class weighting (`class_weight='balanced'`), oversampling techniques like SMOTE, and non-linear ensemble algorithms (e.g., Random Forest, XGBoost).
 
 ---
 
@@ -188,10 +186,16 @@ pip install -r requirements.txt
 
 ## 💻 Usage
 
-To run the full data pipeline, train the model, output evaluation metrics, and display the confusion matrix:
+To run the full pipeline, compare Logistic Regression and XGBoost, and display the confusion matrix and feature importance plots:
 
 ```bash
 python main.py
+```
+
+To run metrics evaluation in headless/terminal-only mode without opening plot windows:
+
+```bash
+python main.py --no-plot
 ```
 
 ### Programmatic Usage Example
@@ -199,34 +203,36 @@ python main.py
 from src.data_loader import load_data
 from src.preprocessing import preprocess
 from src.model import train_and_evaluate
-from src.visualize import plot_confusion_matrix
+from src.visualize import plot_confusion_matrix, plot_feature_importance
 
 # 1. Load data
 data = load_data("data/Churn_Modelling.csv")
 
-# 2. Preprocess & scale features
+# 2. Preprocess features
 X, y = preprocess(data)
 
-# 3. Train model & evaluate
-model, acc, cm, cr = train_and_evaluate(X, y)
+# 3. Train & compare models
+results, best_model_name = train_and_evaluate(X, y)
+best_metrics = results[best_model_name]
 
-print(f"Model Accuracy: {acc * 100:.2f}%")
-print("Classification Report:\n", cr)
+print(f"Best Model: {best_model_name} (ROC-AUC: {best_metrics['roc_auc']:.4f})")
+print("Classification Report:\n", best_metrics["classification_report"])
 
 # 4. Visualize results
-plot_confusion_matrix(cm)
+plot_confusion_matrix(best_metrics["confusion_matrix"], title=f"Confusion Matrix - {best_model_name}")
+plot_feature_importance(results["XGBoost"]["model"], X.columns)
 ```
 
 ---
 
 ## 🔮 Future Roadmap
 
-- [ ] **Address Class Imbalance**: Incorporate SMOTE (Synthetic Minority Over-sampling Technique) and cost-sensitive learning.
-- [ ] **Ensemble Models**: Benchmark advanced classifiers including Random Forest, LightGBM, CatBoost, and XGBoost.
-- [ ] **Hyperparameter Optimization**: Implement Bayesian optimization or Optuna for automated tuning.
-- [ ] **Feature Importance**: Analyze feature impact using SHAP (SHapley Additive exPlanations) values.
-- [ ] **Interactive Web App**: Build a live dashboard interface using Streamlit or FastAPI for real-time customer churn risk scoring.
-- [ ] **CI/CD & Dockerization**: Package the project as a containerized microservice with automated testing workflows.
+- [ ] **Address Class Imbalance**: Tune `scale_pos_weight` in XGBoost or apply SMOTE to further boost churn recall.
+- [ ] **Hyperparameter Optimization**: Use Optuna or `RandomizedSearchCV` with cross-validation for XGBoost tuning.
+- [ ] **Model Explainability**: Integrate SHAP (SHapley Additive exPlanations) for per-customer churn risk drivers.
+- [ ] **Additional Ensembles**: Benchmark LightGBM and CatBoost alongside XGBoost.
+- [ ] **Interactive Web App**: Build a live Streamlit or FastAPI dashboard for real-time customer churn scoring.
+- [ ] **CI/CD & Testing**: Add `pytest` unit tests and GitHub Actions workflows.
 
 ---
 
@@ -235,9 +241,3 @@ plot_confusion_matrix(cm)
 **Praveen Reddy**
 - GitHub: [@praveenreddy1825](https://github.com/praveenreddy1825)
 - Repository: [Customer-Churn-Predictor](https://github.com/praveenreddy1825/Customer-Churn-Predictor)
-
----
-
-## 📄 License
-
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.

@@ -1,14 +1,11 @@
-from sklearn.preprocessing import LabelEncoder, StandardScaler
+import pandas as pd
+
 
 def preprocess(data):
-    le = LabelEncoder()
-    data['Geography'] = le.fit_transform(data['Geography'])
-    data['Gender'] = le.fit_transform(data['Gender'])
+    """Clean and encode banking churn features without leaking test statistics."""
+    df = data.copy()
+    X = df.drop(["RowNumber", "CustomerId", "Surname", "Exited"], axis=1)
+    y = df["Exited"]
 
-    X = data.drop(['RowNumber','CustomerId','Surname','Exited'], axis=1)
-    y = data['Exited']
-
-    scaler = StandardScaler()
-    X = scaler.fit_transform(X)
-
+    X = pd.get_dummies(X, columns=["Geography", "Gender"], drop_first=True, dtype=int)
     return X, y
